@@ -4,7 +4,7 @@
 
 ## Dev tooling
 
-Follow **`../SETUP.md`**. Lint rules live in `.oxlintrc.json`, format rules in `.prettierrc` — never in `.vscode/settings.json`. Never add ESLint (`create-next-app` ships it; this repo uses oxlint).
+Follow **`../SETUP.md`**. Lint rules live in `.oxlintrc.json`, format rules in `.oxfmtrc.json` — never in `.vscode/settings.json`. Never add ESLint (`create-next-app` ships it; this repo uses oxlint) or Prettier (this repo uses oxfmt).
 
 ## Stack
 
@@ -12,7 +12,7 @@ Next.js (App Router, `src/`, Turbopack) · React · Tailwind CSS · TypeScript �
 
 Added only when a feature needs them (`../SETUP.md` → Frontend libraries by use case): **shadcn/ui** (all UI) · **Zod** (validation) · **CopilotKit** over AG-UI + A2UI (agent UI) · **Hey API** (types and SDK from the backend's OpenAPI — ask first, `../SETUP.md` → Application-specific setup)
 
-Always the latest stable, mutually compatible versions — never prereleases, never versions hardcoded in docs. The `@AGENTS.md` block above is maintained by `next dev` — keep it. For Next.js APIs, read `node_modules/next/dist/docs/` first; it may differ from training data.
+Always the latest stable, mutually compatible versions — never prereleases, never versions hardcoded in docs. `AGENTS.md` (imported above) is maintained by `next dev` — keep both. For Next.js APIs, read `node_modules/next/dist/docs/` first; it may differ from training data.
 
 ## Rules
 
@@ -24,7 +24,7 @@ Always the latest stable, mutually compatible versions — never prereleases, ne
 6. **`next/link` AND `next/image`** — never raw `<a>` for internal links or raw `<img>`
 7. **SHADCN/UI FOR ALL UI** (once shadcn is initialised) — never hand-roll a component shadcn provides; merge classes with `cn()`; theme through the CSS variables in `globals.css`
 8. **COPILOTKIT FOR AGENT UI** (once agents are added) — chat and agent interactions go through CopilotKit over AG-UI; never a custom streaming client; never render agent-supplied HTML
-9. **API TYPES FROM OPENAPI** (once Hey API is added, `../SETUP.md` → Hey API pattern) — backend types and calls come only from the generated `src/lib/api/`, wrapped in `src/lib/` (`throwOnError: true`); never hand-write them or edit the generated files — after a route or schema change, re-export `backend/openapi.json` and run `pnpm run openapi-ts`. The folder is excluded from oxlint and Prettier on purpose: never fix or format it by hand, and never remove the exclusion. Hey API is pinned to an exact version — upgrade it only on purpose (migration notes, regenerate, every check)
+9. **API TYPES FROM OPENAPI** (once Hey API is added, `../SETUP.md` → Hey API pattern) — backend types and calls come only from the generated `src/lib/api/`, wrapped in `src/lib/` (`throwOnError: true`); never hand-write them or edit the generated files — after a route or schema change, re-export `backend/openapi.json` and run `pnpm run openapi-ts`. The folder is excluded from oxlint and oxfmt on purpose: never fix or format it by hand, and never remove the exclusion. Hey API is pinned to an exact version — upgrade it only on purpose (migration notes, regenerate, every check)
 
 ## Structure
 

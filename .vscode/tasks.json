@@ -218,7 +218,7 @@
     {
       "label": "frontend: lint",
       "type": "shell",
-      "command": "pnpm run --silent lint --format unix",
+      "command": "pnpm exec next typegen && pnpm exec oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error --format unix && node scripts/check-no-suppressions.mts",
       "options": {
         "cwd": "${workspaceFolder}/frontend",
         "env": {

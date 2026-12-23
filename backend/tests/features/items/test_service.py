@@ -16,3 +16,14 @@ async def test_list_items_returns_requested_page() -> None:
     assert page.items == [second]
     assert page.total == 2
     assert first not in page.items
+
+
+@pytest.mark.unit
+async def test_list_items_offset_past_total_returns_empty() -> None:
+    service = ItemService(ItemRepository())
+    _ = await service.create(ItemCreate(name="Pen"))
+
+    page = await service.list_items(limit=20, offset=10)
+
+    assert page.items == []
+    assert page.total == 1

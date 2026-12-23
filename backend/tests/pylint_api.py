@@ -13,7 +13,14 @@ from pylint.checkers import BaseChecker
 from pylint.checkers.utils import safe_infer
 from pylint.lint import PyLinter
 from pylint.typing import MessageDefinitionTuple
-from pylint_construction import name_of, real_name, return_annotation, route_decorators
+from pylint_api_marks import has_mark, module_has_pytestmark, parent_has_mark
+from pylint_construction import (
+    has_description,
+    name_of,
+    real_name,
+    return_annotation,
+    route_decorators,
+)
 
 VERBS = frozenset(
     {
@@ -22,8 +29,11 @@ VERBS = frozenset(
     }
 )  # fmt: skip
 SINGULAR_ALLOWED = frozenset({"health", "ready"})  # /health, /health/ready
-SECRET = re.compile(r"password|passwd|pwd|secret|api_?key|access_?token|credential", re.IGNORECASE)
-ACTING_USER = re.compile(r"^(x[-_])?(user|account|tenant|org)", re.IGNORECASE)
+SECRET = re.compile(
+    r"(password|passwd|pwd|secret|api_?key|access_?token|credential)(?!_?(min|max|len|length|count|ttl|expire|policy|rules?|timeout))",
+    re.IGNORECASE,
+)
+ACTING_USER = re.compile(r"^(x[-_])?(user(?!_agent|-agent)|account|tenant|org)", re.IGNORECASE)
 SUCCESS_STATUS = {"post": ("HTTP_201_CREATED", "201"), "delete": ("HTTP_204_NO_CONTENT", "204")}
 SOURCES = {"Query": "query", "Header": "header", "Path": "path", "Body": "body", "Cookie": "cookie"}
 INJECTED = frozenset({"Request", "Response", "BackgroundTasks", "WebSocket"})
@@ -69,17 +79,42 @@ def inherits(expr: nodes.NodeNG, name: str) -> bool:
     return inferred.name == name or any(a.name == name for a in inferred.ancestors())
 
 
+def _is_none_node(expr: nodes.NodeNG) -> bool:
+    if not isinstance(expr, nodes.Const):
+        return False
+    value: object = expr.value  # pyright: ignore[reportAny] -- astroid types it as Any
+    return value is None
+
+
+def _strip_optional(expr: nodes.NodeNG) -> nodes.NodeNG:
+    """`T | None` or `Optional[T]` -> `T`."""
+    resolved = resolve_alias(expr)
+    if isinstance(resolved, nodes.BinOp) and resolved.op == "|":
+        non_none = [p for p in (resolved.left, resolved.right) if not _is_none_node(p)]
+        if len(non_none) == 1:
+            return resolve_alias(non_none[0])
+    if isinstance(resolved, nodes.Subscript) and name_of(resolved.value) == "Optional":
+        return resolve_alias(resolved.slice)
+    return resolved
+
+
 def is_schema(expr: nodes.NodeNG) -> bool:
-    return inherits(expr.value if isinstance(expr, nodes.Subscript) else expr, "BaseSchema")
+    core, _ = unwrap(expr)
+    if isinstance(core, nodes.Subscript):
+        if name_of(core.value) == "Page":
+            inner, _ = unwrap(core.slice)
+            return inherits(inner, "BaseSchema")
+        return inherits(core.value, "BaseSchema")
+    return inherits(core, "BaseSchema")
 
 
 def unwrap(annotation: nodes.NodeNG) -> tuple[nodes.NodeNG, list[nodes.Call]]:
     """`Annotated[int, Query()]` -> the type, and the calls that say where the value comes from."""
-    resolved = resolve_alias(annotation)
+    resolved = _strip_optional(annotation)
     if isinstance(resolved, nodes.Subscript) and name_of(resolved.value) == "Annotated":
         items = resolved.slice.elts if isinstance(resolved.slice, nodes.Tuple) else []
         if items and isinstance(items[0], nodes.NodeNG):
-            return resolve_alias(items[0]), [c for c in items[1:] if isinstance(c, nodes.Call)]
+            return _strip_optional(items[0]), [c for c in items[1:] if isinstance(c, nodes.Call)]
     return resolved, []
 
 
@@ -102,35 +137,49 @@ def parameter_source(name: str, annotation: nodes.NodeNG, path: str) -> str:
     return "body" if is_schema(core) or head in CONTAINERS else "query"
 
 
-def group_fields(annotation: nodes.NodeNG) -> list[str]:
-    """The query parameters a bare `Annotated[Filters, Depends()]` adds."""
+def group_fields(annotation: nodes.NodeNG, path: str) -> list[tuple[str, str, nodes.NodeNG]]:
+    """The parameters a bare `Annotated[Filters, Depends()]` adds, including inherited fields."""
     core, _ = unwrap(annotation)
     inferred = safe_infer(core)
     if not isinstance(inferred, nodes.ClassDef):
         return []
-    return [
-        s.target.name
-        for s in inferred.body
-        if isinstance(s, nodes.AnnAssign) and isinstance(s.target, nodes.AssignName)
-    ]
+    classes = [inferred, *inferred.ancestors()]
+    fields: list[tuple[str, str, nodes.NodeNG]] = []
+    seen: set[str] = set()
+    for cls in classes:
+        if cls.name in {"BaseSchema", "BaseModel", "object"}:
+            continue
+        for statement in cls.body:
+            if not (
+                isinstance(statement, nodes.AnnAssign)
+                and isinstance(statement.target, nodes.AssignName)
+            ):
+                continue
+            field_name = statement.target.name
+            if field_name in seen or field_name == "model_config":
+                continue
+            seen.add(field_name)
+            source = parameter_source(field_name, statement.annotation, path)
+            fields.append((field_name, source, statement.annotation))
+    return fields
 
 
-def route_parameters(node: nodes.FunctionDef, path: str) -> list[tuple[str, str]]:
-    """(name, source) for each parameter, with grouped parameters expanded."""
+def route_parameters(node: nodes.FunctionDef, path: str) -> list[tuple[str, str, nodes.NodeNG]]:
+    """(name, source, annotation) for each parameter, with grouped parameters expanded."""
     args = node.args
     pairs = [
         *zip(args.args or [], args.annotations or [], strict=False),
         *zip(args.kwonlyargs or [], args.kwonlyargs_annotations or [], strict=False),
     ]
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, str, nodes.NodeNG]] = []
     for argument, annotation in pairs:
         if annotation is None:
             continue
         source = parameter_source(argument.name, annotation, path)
         if source == "group":
-            found += [(field, "query") for field in group_fields(annotation)]
+            found += group_fields(annotation, path)
         else:
-            found.append((argument.name, source))
+            found.append((argument.name, source, annotation))
     return found
 
 
@@ -191,17 +240,30 @@ class ApiChecker(BaseChecker):
     def visit_call(self, node: nodes.Call) -> None:
         if not node.root().name.startswith("src."):
             return
-        name = name_of(node.func)
+        name = real_name(node.func)
         if name in {"add_api_route", "add_route", "add_websocket_route"}:
             self.add_message("route-not-decorated", node=node, args=(name,))
         elif name == "include_router" and keyword(node, "prefix") is not None:
             self.add_message("include-prefix", node=node)
-        elif (
-            name == "APIRouter"
-            and ".routers." in node.root().name
-            and keyword(node, "route_class") is None
+        elif name == "APIRouter" and (
+            ".routers." in node.root().name or node.root().name.endswith(".routers")
         ):
-            self.add_message("router-without-dishka", node=node)
+            module_name = node.root().name
+            if module_name.endswith((".routers.__init__", ".routers")):
+                if keyword(node, "prefix") is not None:
+                    self.add_message("include-prefix", node=node)
+            else:
+                route_class = keyword(node, "route_class")
+                if route_class is None or real_name(route_class) != "DishkaRoute":
+                    self.add_message("router-without-dishka", node=node)
+
+    def visit_assign(self, node: nodes.Assign) -> None:
+        """Block post-class mutation like `Model.model_config = ConfigDict(extra='allow')`."""
+        if not node.root().name.startswith("src."):
+            return
+        for target in node.targets:
+            if isinstance(target, nodes.AssignAttr) and target.attrname == "model_config":
+                self._check_config(node, node.value)
 
     def visit_classdef(self, node: nodes.ClassDef) -> None:
         if not node.root().name.startswith("src."):
@@ -217,7 +279,8 @@ class ApiChecker(BaseChecker):
                 statement.target, nodes.AssignName
             ):
                 field = statement.target.name
-                if SECRET.search(field) and name_of(statement.annotation) != "SecretStr":
+                core, _ = unwrap(statement.annotation)
+                if SECRET.search(field) and name_of(core) != "SecretStr":
                     self.add_message("setting-not-secretstr", node=statement, args=(field,))
 
     def _check_schema(self, node: nodes.ClassDef) -> None:
@@ -234,15 +297,72 @@ class ApiChecker(BaseChecker):
     def _check_schema_field(self, statement: nodes.AnnAssign, field: str) -> None:
         if field == "model_config":
             self._check_config(statement, statement.value)
-        elif not (
-            isinstance(statement.value, nodes.Call) and real_name(statement.value.func) == "Field"
+            return
+        ann = statement.annotation
+        if isinstance(ann, nodes.Subscript) and name_of(ann.value) == "ClassVar":
+            return
+        if (
+            isinstance(statement.value, nodes.Call)
+            and real_name(statement.value.func) == "Field"
+            and has_description(statement.value)
         ):
-            self.add_message("schema-field-undocumented", node=statement, args=(field,))
+            return
+        _, markers = unwrap(ann)
+        if any(
+            real_name(m.func) in {"Field", "Query", "Header", "Path", "Cookie"}
+            and has_description(m)
+            for m in markers
+        ):
+            return
+        self.add_message("schema-field-undocumented", node=statement, args=(field,))
 
     def _check_config(self, statement: nodes.NodeNG, value: nodes.NodeNG | None) -> None:
-        extra = keyword(value, "extra") if isinstance(value, nodes.Call) else None
+        if value is None:
+            return
+        if isinstance(value, nodes.Attribute):
+            self._check_config_attr(statement, value)
+            return
+        if isinstance(value, nodes.Name):
+            resolved = resolve_alias(value)
+            if resolved is not value:
+                self._check_config(statement, resolved)
+            return
+        if isinstance(value, nodes.BinOp) and value.op == "|":
+            self._check_config(statement, value.left)
+            self._check_config(statement, value.right)
+            return
+        if isinstance(value, nodes.Call) and any(kw.arg is None for kw in value.keywords or ()):
+            self.add_message("schema-not-strict", node=statement)
+            return
+        self._check_dict_or_extra(statement, value)
+
+    def _check_dict_or_extra(self, statement: nodes.NodeNG, value: nodes.NodeNG) -> None:
+        if isinstance(value, nodes.Dict):
+            for key, val in value.items:
+                if isinstance(key, nodes.DictUnpack) and isinstance(val, nodes.NodeNG):
+                    self._check_dict_unpack(statement, val)
+        extra = _extract_extra_config(value)
         if extra is not None and literal(extra) != "forbid":
             self.add_message("schema-not-strict", node=statement)
+
+    def _check_config_attr(self, statement: nodes.NodeNG, attr: nodes.Attribute) -> None:
+        if attr.attrname == "model_config" and name_of(attr.expr) == "BaseSchema":
+            return
+        inferred = safe_infer(attr)
+        if isinstance(inferred, nodes.NodeNG):
+            self._check_config(statement, inferred)
+            return
+        self.add_message("schema-not-strict", node=statement)
+
+    def _check_dict_unpack(self, statement: nodes.NodeNG, val: nodes.NodeNG) -> None:
+        if isinstance(val, nodes.Attribute):
+            self._check_config_attr(statement, val)
+            return
+        resolved = resolve_alias(val) if isinstance(val, nodes.Name) else val
+        if resolved is val and isinstance(val, nodes.Name):
+            self.add_message("schema-not-strict", node=statement)
+            return
+        self._check_config(statement, resolved)
 
     def visit_functiondef(self, node: nodes.FunctionDef) -> None:
         self._check_test_mark(node)
@@ -255,14 +375,16 @@ class ApiChecker(BaseChecker):
         self.visit_functiondef(node)
 
     def _check_test_mark(self, node: nodes.FunctionDef) -> None:
-        file = node.root().file or ""
-        if "/tests/" not in file or not Path(file).name.startswith("test_"):
+        module = node.root()
+        file = module.file or ""
+        name = Path(file).name
+        if "/tests/" not in file or not (name.startswith("test_") or name.endswith("_test.py")):
             return
         if not node.name.startswith("test_"):
             return
-        marks = [d.as_string() for d in (node.decorators.nodes if node.decorators else [])]
-        if not any("mark.unit" in m or "mark.integration" in m for m in marks):
-            self.add_message("test-without-mark", node=node, args=(node.name,))
+        if has_mark(node) or parent_has_mark(node) or module_has_pytestmark(module):
+            return
+        self.add_message("test-without-mark", node=node, args=(node.name,))
 
     def _check_route(self, node: nodes.FunctionDef, decorator: nodes.Call) -> None:
         method = decorator.func.attrname if isinstance(decorator.func, nodes.Attribute) else ""
@@ -287,8 +409,10 @@ class ApiChecker(BaseChecker):
         if expected is None:
             return
         status = keyword(decorator, "status_code")
-        text = status.as_string() if status is not None else ""
-        if not text.endswith(expected):
+        text = status.as_string().strip() if status is not None else ""
+        http_status_name = "CREATED" if expected[1] == "201" else "NO_CONTENT"
+        tail = text.rsplit(".", 1)[-1]
+        if tail not in {expected[1], expected[0], http_status_name}:
             self.add_message("route-status", node=node, args=(method.upper(), expected[1]))
 
     def _check_return(self, node: nodes.FunctionDef) -> None:
@@ -296,20 +420,21 @@ class ApiChecker(BaseChecker):
         if annotation is None:
             return  # Ruff ANN201 already fails this
         resolved = resolve_alias(annotation)
-        is_none = isinstance(resolved, nodes.Const) and resolved.value is None  # pyright: ignore[reportAny] -- astroid types it as Any
-        if not (is_none or is_schema(resolved) or inherits(resolved, "Response")):
+        if not (_is_none_node(resolved) or is_schema(resolved) or inherits(resolved, "Response")):
             self.add_message("route-return-type", node=node, args=(annotation.as_string(),))
 
     def _check_parameters(self, node: nodes.FunctionDef, method: str, path: str) -> None:
         parameters = route_parameters(node, path)
-        for name, source in parameters:
+        by_name: dict[str, nodes.NodeNG] = {}
+        for name, source, annotation in parameters:
+            by_name[name] = annotation
             problem = self._parameter_problem(name, source, method)
             if problem:
                 self.add_message("route-parameter", node=node, args=(problem,))
         returns = return_annotation(node)
         annotation = resolve_alias(returns) if returns is not None else None
         paged = isinstance(annotation, nodes.Subscript) and name_of(annotation.value) == "Page"
-        if paged and not {"limit", "offset"} <= {name for name, _ in parameters}:
+        if paged and not _has_valid_paging(by_name):
             self.add_message("route-paging", node=node)
 
     @staticmethod
@@ -323,6 +448,45 @@ class ApiChecker(BaseChecker):
         if source == "header" and ACTING_USER.search(name):
             return f"{name}: the acting user comes from auth (a provider)"
         return None
+
+
+def _extract_extra_config(value: nodes.NodeNG) -> nodes.NodeNG | None:
+    if isinstance(value, nodes.Call):
+        return keyword(value, "extra")
+    if isinstance(value, nodes.Dict):
+        for key, val in value.items:
+            if (
+                isinstance(key, nodes.NodeNG)
+                and literal(key) == "extra"
+                and isinstance(val, nodes.NodeNG)
+            ):
+                return val
+    return None
+
+
+def _is_bounded_paging_arg(annotation: nodes.NodeNG, require_upper: bool) -> bool:
+    _, markers = unwrap(annotation)
+    has_lower = any(
+        real_name(m.func) == "Query"
+        and (keyword(m, "ge") is not None or keyword(m, "gt") is not None)
+        for m in markers
+    )
+    if not require_upper:
+        return has_lower
+    has_upper = any(
+        real_name(m.func) == "Query"
+        and (keyword(m, "le") is not None or keyword(m, "lt") is not None)
+        for m in markers
+    )
+    return has_lower and has_upper
+
+
+def _has_valid_paging(by_name: dict[str, nodes.NodeNG]) -> bool:
+    if not {"limit", "offset"} <= set(by_name):
+        return False
+    return _is_bounded_paging_arg(by_name["limit"], True) and _is_bounded_paging_arg(
+        by_name["offset"], False
+    )
 
 
 def register(linter: PyLinter) -> None:
