@@ -1,6 +1,6 @@
 # Dev Tooling Setup Guide
 
-Production-ready linting, formatting, type-checking, size limits, structure checks and tests for a monorepo: a **FastAPI** backend (Python, `uv`, NestJS-style feature modules, dishka DI, loguru) and a **Next.js** frontend (oxlint, Prettier, Vitest). Use this checklist when bootstrapping a new project from this repo.
+Production-ready linting, formatting, type-checking, size limits, structure checks and tests for a monorepo: a **FastAPI** backend (Python, `uv`, NestJS-style feature modules, dishka DI, loguru) and a **Next.js** frontend (oxlint, oxfmt, Vitest). Use this checklist when bootstrapping a new project from this repo.
 
 **Path:** `SETUP.md` (repo root). Point agents here for editor + CLI tooling setup. The TypeScript-backend twin of this repo is `base-repo-ts` (NestJS + Next.js); the frontend section below is shared with it.
 
@@ -8,7 +8,7 @@ Production-ready linting, formatting, type-checking, size limits, structure chec
 
 ## For AI agents — read this first
 
-1. **Three-layer rule** — rules live in config files (`backend/pyproject.toml`, `backend/tach.toml`, `frontend/.oxlintrc.json`, `frontend/.prettierrc`, `frontend/tsconfig.json`); editor wiring **and format-on-save** live in the committed `.vscode/settings.json`; the only user settings are `files.autoSave` and `pylint.lintOnChange` (machine-scoped, so it can't live in the workspace).
+1. **Three-layer rule** — rules live in config files (`backend/pyproject.toml`, `backend/tach.toml`, `frontend/.oxlintrc.json`, `frontend/.oxfmtrc.json`, `frontend/tsconfig.json`); editor wiring **and format-on-save** live in the committed `.vscode/settings.json`; the only user settings are `files.autoSave` and `pylint.lintOnChange` (machine-scoped, so it can't live in the workspace).
 2. **One package manager per side** — `uv` for Python (never pip, poetry or a bare `python -m venv`); `pnpm` for the frontend (never npm or yarn). Commit `uv.lock`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`.
 3. **Latest stable versions that work together, never pinned in docs** — install with `uv add <pkg>` / `pnpm add <pkg>@latest` (no version), never a prerelease (`rc`, `beta`, `canary`, `next`, `dev`; check `pnpm view <pkg> dist-tags` / PyPI). When setting up or refreshing a project, follow [Keeping versions current](#keeping-versions-current): upgrade everything, run every check, and if the newest major of one tool breaks another, hold that one package at the newest major that passes and record why there (current holds: TypeScript 6, `@types/node` at the Node LTS major).
 4. **Bare defaults** — backend = `main.py` + `core/` + one sample feature; frontend = `create-next-app` default. Add a library only when a feature needs it ([Libraries by use case](#7-libraries-by-use-case)).
@@ -35,7 +35,7 @@ Production-ready linting, formatting, type-checking, size limits, structure chec
 | No import loops between features                                                                 | import-linter (`acyclic_siblings`)                                                       | `pyproject.toml`                        | —                                                        | task `backend: feature cycles (import-linter)` |
 | TS/TSX lint, size limits                                                                         | oxlint (type-aware)                                                                      | `frontend/.oxlintrc.json`               | open files                                               | task `frontend: lint`                          |
 | TS types                                                                                         | `tsc` / VS Code TypeScript                                                               | `frontend/tsconfig.json`                | every file of a project once one of its files was opened | task `frontend: typecheck`                     |
-| Format JS/TS/JSON/CSS/MD/YAML                                                                    | Prettier (format on save)                                                                | `frontend/.prettierrc`                  | on save                                                  | task `frontend: format`                        |
+| Format JS/TS/JSON/CSS/MD/YAML                                                                    | oxfmt (format on save)                                                                   | `frontend/.oxfmtrc.json`                | on save                                                  | task `frontend: format`                        |
 | Format TOML                                                                                      | Even Better TOML                                                                         | defaults                                | on save                                                  | —                                              |
 
 VS Code has **no global "lint the whole workspace" setting** — each extension decides. Only BasedPyright (`basedpyright.analysis.diagnosticMode: "workspace"`) and TypeScript (`js/ts.tsserver.experimental.enableProjectDiagnostics`) scan files you haven't opened. For everything else, **Tasks → `check: all`** runs every CLI check except the two audits and puts every file's problems in the Problems panel. **Empty Problems panel = clean code** when the CLI passes.
@@ -46,7 +46,7 @@ VS Code has **no global "lint the whole workspace" setting** — each extension 
 
 | Layer              | Location                                                                                                                   | Purpose                                                                    | Commit? |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------- |
-| **Rules**          | `backend/pyproject.toml`, `backend/tach.toml`, `frontend/.oxlintrc.json`, `frontend/.prettierrc`, `frontend/tsconfig.json` | What to enforce — shared by CLI and editor                                 | Yes     |
+| **Rules**          | `backend/pyproject.toml`, `backend/tach.toml`, `frontend/.oxlintrc.json`, `frontend/.oxfmtrc.json`, `frontend/tsconfig.json` | What to enforce — shared by CLI and editor                                 | Yes     |
 | **Project wiring** | `.vscode/settings.json`, `extensions.json`, `tasks.json`                                                                   | Interpreter/tool paths, workspace diagnostics, formatters + format-on-save | Yes     |
 | **Personal prefs** | VS Code user `settings.json`                                                                                               | `files.autoSave`, `pylint.lintOnChange`                                    | No      |
 
@@ -107,8 +107,7 @@ This template stays bare on purpose. The items below are what production FastAPI
 | Flake8           | `ms-python.flake8`         | Function length (`MFL000`)                                                                                                               |
 | Pylint           | `ms-python.pylint`         | File length (`C0302`)                                                                                                                    |
 | Tach             | `detachhead.dtach`         | Layer violations (tach language server). The maintained extension from the tach repo — not the old `gauge.tach` (last released Feb 2025) |
-| Oxc              | `oxc.oxc-vscode`           | oxlint diagnostics + fix-on-save                                                                                                         |
-| Prettier         | `esbenp.prettier-vscode`   | Formatting (uses the project's `prettier` + `.prettierrc`)                                                                               |
+| Oxc              | `oxc.oxc-vscode`           | Linting (`oxlint` + `tsgolint`) and formatting (`oxfmt` + `.oxfmtrc.json`)                                                               |
 | Even Better TOML | `tamasfe.even-better-toml` | TOML formatting (`pyproject.toml`)                                                                                                       |
 
 Not wanted: **Pylance** (`ms-python.vscode-pylance` — clashes with BasedPyright; the Python extension installs it as part of its pack, so uninstall it after installing Python), **ESLint** (this repo uses oxlint) and the old Tach extension **`gauge.tach`** (last release Feb 2025; the tach repo now publishes `detachhead.dtach`, same settings). The Tach extension launches `python -m tach server -c backend/tach.toml` from `backend/.venv`, so it runs the project's tach version. `httpx2`, `pytest-asyncio` and `flake8-pyproject` are libraries/plugins, not editor tools.
@@ -118,7 +117,7 @@ Install from a terminal (macOS; the `code` command may not be on `PATH`):
 ```bash
 CODE="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
 for ext in ms-python.python detachhead.basedpyright charliermarsh.ruff ms-python.flake8 \
-           ms-python.pylint detachhead.dtach oxc.oxc-vscode esbenp.prettier-vscode tamasfe.even-better-toml; do
+           ms-python.pylint detachhead.dtach oxc.oxc-vscode tamasfe.even-better-toml; do
   "$CODE" --install-extension "$ext"
 done
 "$CODE" --uninstall-extension ms-python.vscode-pylance
@@ -223,9 +222,20 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "loguru".msg = "Import `logger` from `src.app.core.logger`."
 "pydantic.BaseModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.main.BaseModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.RootModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.root_model.RootModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.dataclasses.dataclass".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.create_model".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.main.create_model".msg = "Inherit BaseSchema from `src.app.common.schemas`."
 "fastapi.responses.JSONResponse".msg = "Return the schema: Pydantic serializes it faster."
+"fastapi.responses.ORJSONResponse".msg = "Deprecated. Return the schema instead."
+"fastapi.responses.UJSONResponse".msg = "Deprecated. Return the schema instead."
 "starlette.responses.JSONResponse".msg = "Return the schema: Pydantic serializes it faster."
+"starlette.responses.ORJSONResponse".msg = "Deprecated. Return the schema instead."
+"starlette.responses.UJSONResponse".msg = "Deprecated. Return the schema instead."
 "fastapi.encoders.jsonable_encoder".msg = "Return the schema: Pydantic serializes it faster."
+"functools.partial".msg = "Builds objects outside dishka. Take the object from dishka instead."
 "importlib.import_module".msg = "Dynamic imports bypass the layer checks (tach). Import directly."
 
 [tool.ruff.lint.mccabe]
@@ -257,6 +267,8 @@ enable = [
   "redundant-response-model",
   "logic-in-route",
   "percent-log-args",
+  "provided-class-as-value",
+  "route-calls-beyond-service",
   "route-path",
   "route-return-type",
   "route-name",
@@ -1118,13 +1130,13 @@ cd frontend
 rm eslint.config.mjs README.md .gitignore            # root .gitignore covers frontend/
 rm -r public                                         # starter SVGs; recreate public/ for real assets
 pnpm remove eslint eslint-config-next
-pnpm add -D oxlint oxlint-tsgolint prettier prettier-plugin-organize-imports
+pnpm add -D oxlint oxlint-tsgolint oxfmt
 pnpm add -D 'typescript@^6' '@types/node@^<Node LTS major>'   # see Troubleshooting: TypeScript 7
 echo 'lts/*' > .nvmrc
 ```
 
 - Replace the starter `src/app/page.tsx` with a bare page (one `<h1>`), and set `metadata` in `layout.tsx`.
-- Add `src/app/error.tsx`, `src/app/global-error.tsx` and `src/app/not-found.tsx` (the production checklist recommends them). In Next.js 16.4 error boundaries receive `{ error, retry }` (`retry()` re-fetches the segment; `reset` is the older, rarer option) — copy the shape from `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md`, without its `console.error` (oxlint bans `console`); `global-error.tsx` renders its own `<html>` and `<body>`.
+- Add `src/app/error.tsx`, `src/app/global-error.tsx` and `src/app/not-found.tsx` (the production checklist recommends them). In Next.js 16.4 error boundaries receive `{ error, retry }` (`retry()` re-fetches the segment; `reset` is the older, rarer option) — copy the shape from `node_modules/next/dist/docs/app/api-reference/file-conventions/error.md`, without its `console.error` (oxlint bans `console`); `global-error.tsx` renders its own `<html>` and `<body>`.
 - `tsconfig.json`: add `"noUncheckedIndexedAccess": true` (an index read is `T | undefined`) and `"verbatimModuleSyntax": true` (type-only imports must say `import type`) next to `"strict": true`. `next build` keeps both (verified).
 - Turbopack is the default bundler for `next dev` and `next build`; SWC is built in. React Compiler stays off (`next.config.ts` has no `reactCompiler: true`).
 - Keep `AGENTS.md` and the generated `CLAUDE.md` (`@AGENTS.md`) — `next dev` re-writes that block. Project rules go below the import (`frontend/CLAUDE.md`).
@@ -1146,6 +1158,16 @@ echo 'lts/*' > .nvmrc
   },
   "rules": {
     "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": true,
+        "ts-ignore": true,
+        "ts-nocheck": true
+      }
+    ],
+    "unicorn/no-abusive-eslint-disable": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error",
@@ -1168,7 +1190,19 @@ echo 'lts/*' > .nvmrc
     "eslint/no-proto": "error",
     "eslint/no-caller": "error",
     "eslint/no-console": "error",
+    "eslint/no-fallthrough": "error",
+    "eslint/no-var": "error",
+    "eslint/eqeqeq": "error",
     "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/hooks": "error",
+    "react/exhaustive-effect-dependencies": "error",
+    "react/memo-dependencies": "error",
+    "react/capitalized-calls": "error",
+    "react/no-unstable-nested-components": "error",
+    "react/no-deriving-state-in-effects": "error",
+    "react/unsupported-syntax": "error",
+    "react/rule-suppression": "error",
     "import/no-unassigned-import": [
       "warn",
       {
@@ -1222,24 +1256,21 @@ echo 'lts/*' > .nvmrc
 - `import/no-cycle` — circular imports between modules are errors.
 - `no-unassigned-import` allows `import './globals.css'`. `explicit-function-return-type` applies to components: `layout.tsx` / `page.tsx` return `React.JSX.Element`.
 
-`frontend/.prettierrc` (`printWidth` matches Ruff's `line-length`; the plugin sorts and removes imports on format, and `format:check` fails on unsorted ones):
+`frontend/.oxfmtrc.json` (`printWidth` matches Ruff's `line-length`; `sortImports` sorts imports on format, and `format:check` fails on unsorted ones; pin `oxfmt` to an exact version while pre-1.0):
 
 ```json
 {
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "singleQuote": true,
   "trailingComma": "all",
   "printWidth": 100,
-  "plugins": ["prettier-plugin-organize-imports"]
+  "sortImports": {},
+  "sortTailwindcss": {},
+  "ignorePatterns": ["pnpm-lock.yaml", "pnpm-workspace.yaml", ".next/**", "next-env.d.ts", "dist/**", "coverage/**"]
 }
 ```
 
-`.prettierignore`:
-
-```bash
-printf 'pnpm-lock.yaml\npnpm-workspace.yaml\n.next\nnext-env.d.ts\ndist\ncoverage\n' > .prettierignore
-```
-
-Tests — Vitest + React Testing Library (Next's bundled guide: `node_modules/next/dist/docs/01-app/02-guides/testing/vitest.md`):
+Tests — Vitest + React Testing Library (Next's bundled guide: `node_modules/next/dist/docs/app/guides/testing/vitest.md`):
 
 ```bash
 pnpm add -D vitest @vitejs/plugin-react jsdom @testing-library/react @testing-library/dom
@@ -1254,7 +1285,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react()],
   resolve: { tsconfigPaths: true },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] },
 });
 ```
 
@@ -1278,11 +1309,11 @@ Scripts (`frontend/package.json`):
   "dev": "next dev",
   "build": "next build",
   "start": "next start",
-  "lint": "oxlint --type-aware --deny-warnings",
-  "lint:fix": "oxlint --type-aware --fix",
+  "lint": "next typegen && oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error && node scripts/check-no-suppressions.mts",
+  "lint:fix": "next typegen && oxlint --type-aware --report-unused-disable-directives-severity=error --fix",
   "typecheck": "next typegen && tsc --noEmit",
-  "format": "prettier --write .",
-  "format:check": "prettier --check .",
+  "format": "oxfmt --write .",
+  "format:check": "oxfmt --check .",
   "test": "vitest run",
   "test:watch": "vitest",
   "audit": "pnpm audit --audit-level=high"
@@ -1324,7 +1355,7 @@ A skill is a set of instructions a coding agent loads when the task matches. Ask
 | `next-dev-loop`         | checks a change in the running app through `/_next/mcp` and a real browser                               | agents should verify changes at runtime        | `pnpm dlx skills add vercel/next.js --skill next-dev-loop -a claude-code --copy -y`         |
 | `next-bundle-optimizer` | audits browser bundle size; audit mode changes no code                                                   | slow route startup or oversized client bundles | `pnpm dlx skills add vercel/next.js --skill next-bundle-optimizer -a claude-code --copy -y` |
 
-- **Keep skills out of the linters first** — add `".claude/"` and `".agents/"` to `ignorePatterns` in `.oxlintrc.json`, and `.claude` and `.agents` to `.prettierignore`. The `shadcn` skill ships `.tsx` and `.mjs` files that fail `pnpm run lint` and `pnpm run format:check`, so without this the pre-commit hook blocks every commit (verified). Same reason as the generated Hey API folder.
+- **Keep skills out of the linters first** — add `".claude/"` and `".agents/"` to `ignorePatterns` in `.oxlintrc.json` and `.oxfmtrc.json`. The `shadcn` skill ships `.tsx` and `.mjs` files that fail `pnpm run lint` and `pnpm run format:check`, so without this the pre-commit hook blocks every commit (verified). Same reason as the generated Hey API folder.
 - **Where they go** — install from `frontend/` and commit `frontend/.claude/skills/`. Claude Code loads them at startup in a session started in `frontend/`, and from a session started at the repo root once the agent reads or edits a file in `frontend/`. `--copy` is there so the files live in `.claude/skills/`, not behind symlinks.
 - **`next-dev-loop` needs more** — Next.js 16.3+ with Turbopack (the default here) and `agent-browser` 0.31.1 or newer on `PATH`: `pnpm add -g agent-browser@latest`. It stops and asks for an upgrade if either is missing.
 - **`CLAUDE.md` wins over a skill** — skills are written for every project. Their examples use `npx` and `npm`; this repo uses `pnpm dlx` and `pnpm`. Where a skill's advice differs from `frontend/CLAUDE.md`, follow `frontend/CLAUDE.md`.
@@ -1398,7 +1429,7 @@ export const createClientConfig: CreateClientConfig = (config) => ({
 ```
 
 - `runtimeConfigPath` is relative to `frontend/` and has **no** `.ts` extension. Hey API's docs show `'./src/hey-api.ts'`, but the generated import then ends in `.ts` and `tsc` fails (`TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled`).
-- **Keep the generated folder out of oxlint and Prettier** — add `"src/lib/api/"` to `ignorePatterns` in `.oxlintrc.json` and `src/lib/api` to `.prettierignore`. Without that, `pnpm run lint` reports 83 problems in it (29 errors: `no-unsafe-assignment`, `no-explicit-any`, `explicit-function-return-type`, `max-lines-per-function`, …) and `format:check` fails on 9 files. `tsc` still checks it and passes with `strict`, `noUncheckedIndexedAccess` and `verbatimModuleSyntax`. Never edit it to satisfy a linter — regenerate instead. (Ignore behaviour verified in the CLI; the editor reads the same two files.)
+- **Keep the generated folder out of oxlint and oxfmt** — add `"src/lib/api/"` to `ignorePatterns` in `.oxlintrc.json` and `.oxfmtrc.json`. Without that, `pnpm run lint` reports 83 problems in it (29 errors: `no-unsafe-assignment`, `no-explicit-any`, `explicit-function-return-type`, `max-lines-per-function`, …) and `format:check` fails on 9 files. `tsc` still checks it and passes with `strict`, `noUncheckedIndexedAccess` and `verbatimModuleSyntax`. Never edit it to satisfy a linter — regenerate instead. (Ignore behaviour verified in the CLI; the editor reads the same two files.)
 
 **Use** — wrap the generated calls in `src/lib/` so components get plain typed data (`throwOnError: true` makes `data` non-optional):
 
@@ -1456,7 +1487,7 @@ One file at the repo root covers both packages (no `frontend/.gitignore`). Key e
 
 ### `.vscode/extensions.json`
 
-Recommends the nine extensions above; `unwantedRecommendations`: `ms-python.vscode-pylance`, `dbaeumer.vscode-eslint`.
+Recommends the eight extensions above; `unwantedRecommendations`: `ms-python.vscode-pylance`, `dbaeumer.vscode-eslint`, `gauge.tach`.
 
 ### `.vscode/settings.json`
 
@@ -1484,7 +1515,7 @@ Recommends the nine extensions above; `unwantedRecommendations`: `ms-python.vsco
     "fatal": "Error",
     "refactor": "Hint",
     "warning": "Warning",
-    "info": "Information"
+    "info": "Error"
   },
 
   "js/ts.tsdk.path": "frontend/node_modules/typescript/lib",
@@ -1502,13 +1533,12 @@ Recommends the nine extensions above; `unwantedRecommendations`: `ms-python.vsco
     }
   },
   "[typescript]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.codeActionsOnSave": {
-      "source.fixAll.oxc": "always",
-      "source.organizeImports": "always"
+      "source.fixAll.oxc": "always"
     }
   },
-  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" }
 }
 ```
@@ -1520,7 +1550,7 @@ Why each line (setting names checked in each extension's `package.json`):
 - `npm.autoDetect: "off"` — hides VS Code's auto-generated npm script tasks so the task list only shows this repo's tasks.
 - `python.languageServer: "None"` — turns off Pylance's language server; BasedPyright provides types instead.
 - `oxc.requireConfig: true` — oxlint runs only where a `.oxlintrc.json` exists (`frontend/`), so other files get no default-rule noise.
-- `editor.formatOnSave` + per-language `defaultFormatter` — every file type with a formatter is formatted on save: Python by Ruff, TS/JS/JSON/CSS/Markdown/YAML by Prettier, TOML by Even Better TOML. Files without a formatter (`.gitignore`, `.nvmrc`) are left alone.
+- `editor.formatOnSave` + per-language `defaultFormatter` — every file type with a formatter is formatted on save: Python by Ruff, TS/JS/JSON/CSS/Markdown/YAML by oxfmt, TOML by Even Better TOML. Files without a formatter (`.gitignore`, `.nvmrc`) are left alone.
 - `basedpyright.analysis.diagnosticMode: "workspace"` — type errors for **every** file, opened or not (verified: an unopened file's error appears in Problems). `configFilePath` points BasedPyright at `backend/pyproject.toml`.
 - `*.interpreter` + `importStrategy: "fromEnvironment"` — Ruff, Flake8 and Pylint run the versions in `backend/.venv` (the same ones as the CLI, with the `flake8-max-function-length` / `flake8-pyproject` plugins); the bundled copies don't have the plugins.
 - `flake8.cwd` / `pylint.cwd` — both read `backend/pyproject.toml` from their working directory. Ruff needs no `cwd`: it finds the nearest `pyproject.toml` per file (`ruff.cwd` doesn't exist).
@@ -1543,7 +1573,7 @@ Why each line (setting names checked in each extension's `package.json`):
 | `backend: format`                         | `uv run ruff format --check src tests`                                                      | —                                                                                                 |
 | `backend: test`                           | `uv run pytest --tb=line`                                                                   | `pytest` (failing assertion line)                                                                 |
 | `frontend: dev`                           | `pnpm run dev` (frontend)                                                                   | —                                                                                                 |
-| `frontend: lint`                          | `pnpm run --silent lint --format unix`                                                      | `oxlint`                                                                                          |
+| `frontend: lint`                          | `pnpm exec next typegen && pnpm exec oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error --format unix && node scripts/check-no-suppressions.mts` | `oxlint` |
 | `frontend: typecheck`                     | `pnpm run typecheck`                                                                        | `$tsc`, `fileLocation` = `frontend/`                                                              |
 | `frontend: format` / `test`               | `pnpm run format:check` / `pnpm run test`                                                   | —                                                                                                 |
 | `backend: audit` / `frontend: audit`      | `uv run pip-audit --progress-spinner off` / `pnpm run audit`                                | — (not part of `check: all`: they report vulnerable packages, not file problems)                  |
@@ -1845,7 +1875,7 @@ There is no CI workflow in this template.
 ├── CLAUDE.md                   ← shared coding rules for AI agents
 ├── AGENTS.md                   ← points other agents (Codex, Cursor, …) to CLAUDE.md
 ├── .gitignore                  ← one file for backend + frontend
-├── .prettierrc                 ← format style for root files (docs, .vscode/*.json) — frontend's style without the organize-imports plugin
+├── .oxfmtrc.json               ← format style for root files (docs, .vscode/*.json) — frontend's style without sortImports
 ├── .vscode/                    ← extensions, settings (wiring + format on save), tasks
 ├── .githooks/pre-commit        ← runs the fast checks before each commit
 ├── backend/
@@ -1857,8 +1887,8 @@ There is no CI workflow in this template.
 │   └── tests/                  ← pylint_*.py (pylint plugins) + features/ mirror (behaviour tests)
 └── frontend/                   ← Next.js (App Router, src/, Tailwind, Turbopack)
     ├── CLAUDE.md, AGENTS.md    ← frontend rules + Next's agent rules
-    ├── .oxlintrc.json, .prettierrc, tsconfig.json, vitest.config.mts, .nvmrc
-    └── src/app/                ← layout, page (+ test), globals.css
+    ├── .oxlintrc.json, .oxfmtrc.json, tsconfig.json, vitest.config.mts, .nvmrc
+    └── src/                    ← app/ (layout, page + test, error, global-error, not-found, globals.css), lib/ (error.ts), test/ (setup.ts)
 ```
 
 ---

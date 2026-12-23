@@ -1,22 +1,22 @@
 # base-repo-structure
 
-Starter template: **FastAPI** backend (Python, `uv`, Granian, NestJS-style feature modules, dishka DI, Pydantic v2, loguru) and a **Next.js** frontend (oxlint, Prettier, Vitest). Linting, types, size limits and the NestJS-style structure are enforced in the CLI, in VS Code's Problems panel and by a pre-commit hook. The TypeScript-backend twin is `base-repo-ts` (NestJS).
+Starter template: **FastAPI** backend (Python, `uv`, Granian, NestJS-style feature modules, dishka DI, Pydantic v2, loguru) and a **Next.js** frontend (oxlint, oxfmt, Vitest). Linting, types, size limits and the NestJS-style structure are enforced in the CLI, in VS Code's Problems panel and by a pre-commit hook. The TypeScript-backend twin is `base-repo-ts` (NestJS).
 
 Both apps start bare — add folders and libraries as features need them.
 
 ## What's enforced
 
-- **Size** — files ≤ 500 lines (every line counted), functions ≤ 100 code lines, lines ≤ 100 characters (backend; Prettier wraps the frontend at 100)
+- **Size** — files ≤ 500 lines (every line counted), functions ≤ 100 code lines, lines ≤ 100 characters (backend; oxfmt wraps the frontend at 100)
 - **Backend structure** (tach, import-linter and the pylint plugins in `backend/tests/`, so errors show in the editor; verified with 113 + 75 rule breaks):
   - imports go routers → services → repositories — nothing skipped, nothing upward, also inside functions and under `if TYPE_CHECKING:`
   - another feature only through its services (only `*Service` classes leave `services/`) or schemas
   - features never import each other in a loop (Nest rejects module cycles without `forwardRef()`)
   - services and repositories are built only in the feature's `dependencies.py` — never in a route or through `Depends()` (dishka wires them; tests may build them)
   - `constants/` and `utils/` stay inside their feature; `utils/` can't reach services or repositories
-  - FastAPI only in routers, never in services, repositories or schemas
+  - FastAPI/Starlette only in routers, `dependencies.py`, `main.py`, `app_module.py`, `core/`, `common/` — never in services, repositories, schemas, constants or utils
   - every feature has the same folders, identical layer rules and its own tests; no stray files; no comments or dynamic imports that switch a check off
 - **Code** — strict types (BasedPyright `recommended`, `tsc` strict); Pydantic v2 API only; schemas reject unknown fields; list endpoints return `Page[T]`; UUIDv7 ids; any warning fails the tests
-- **Not caught by a tool** — business logic inside routers (keep it in services; code review); building a service or repository outside `dependencies.py` through an alias, `type(x)()`, a factory classmethod, `getattr` or `Depends(SomeService.factory)` (the plugin matches names only)
+- **Not caught by a tool** — which layer code belongs in when imports are allowed; provider scope choices (`Scope.APP` vs `Scope.REQUEST`); non-`*Service`/`*Repository` helper classes built directly outside `dependencies.py`; `sys.modules[...]` lookups; route permissions (auth not built yet)
 
 ## Quick start
 
@@ -53,14 +53,14 @@ uv run pip-audit                     # dependency vulnerabilities
 
 # frontend/
 pnpm run lint          # oxlint (type-aware, size limits)
-pnpm run typecheck     # tsc --noEmit
-pnpm run format:check  # Prettier
+pnpm run typecheck     # next typegen && tsc --noEmit
+pnpm run format:check  # oxfmt
 pnpm run test          # Vitest
 pnpm run build         # Turbopack
 pnpm run audit         # dependency vulnerabilities
 ```
 
-In VS Code: **Tasks: Run Task → `check: all`** runs every check except the audits and lists every file's problems in the Problems panel.
+In VS Code: **Tasks: Run Task → `check: all`** runs the lint, typecheck, format, and test checks (excludes audits and `next build`) and lists every file's problems in the Problems panel.
 
 ## Building an app from this template
 

@@ -90,8 +90,18 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "loguru".msg = "Import `logger` from `src.app.core.logger`."
 "pydantic.BaseModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.main.BaseModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.RootModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.root_model.RootModel".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.dataclasses.dataclass".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.create_model".msg = "Inherit BaseSchema from `src.app.common.schemas`."
+"pydantic.main.create_model".msg = "Inherit BaseSchema from `src.app.common.schemas`."
 "fastapi.responses.JSONResponse".msg = "Return the schema: Pydantic serializes it faster."
+"fastapi.responses.ORJSONResponse".msg = "Deprecated. Return the schema instead."
+"fastapi.responses.UJSONResponse".msg = "Deprecated. Return the schema instead."
 "starlette.responses.JSONResponse".msg = "Return the schema: Pydantic serializes it faster."
+"starlette.responses.ORJSONResponse".msg = "Deprecated. Return the schema instead."
+"starlette.responses.UJSONResponse".msg = "Deprecated. Return the schema instead."
 "fastapi.encoders.jsonable_encoder".msg = "Return the schema: Pydantic serializes it faster."
 "functools.partial".msg = "Builds objects outside dishka. Take the object from dishka instead."
 "importlib.import_module".msg = "Dynamic imports bypass the layer checks (tach). Import directly."
@@ -172,6 +182,7 @@ addopts = [
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto" # pytest-asyncio: run async def tests without a marker
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error"] # a deprecation (e.g. Pydantic v1-style `class Config`) fails the tests
 markers = [
   "unit: isolated tests, no DB/Redis dependency",
