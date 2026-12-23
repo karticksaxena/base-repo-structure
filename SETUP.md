@@ -314,6 +314,7 @@ addopts = [
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto" # pytest-asyncio: run async def tests without a marker
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error"] # a deprecation (e.g. Pydantic v1-style `class Config`) fails the tests
 markers = [
   "unit: isolated tests, no DB/Redis dependency",
@@ -1136,8 +1137,8 @@ echo 'lts/*' > .nvmrc
 ```
 
 - Replace the starter `src/app/page.tsx` with a bare page (one `<h1>`), and set `metadata` in `layout.tsx`.
-- Add `src/app/error.tsx`, `src/app/global-error.tsx` and `src/app/not-found.tsx` (the production checklist recommends them). In Next.js 16.4 error boundaries receive `{ error, retry }` (`retry()` re-fetches the segment; `reset` is the older, rarer option) — copy the shape from `node_modules/next/dist/docs/app/api-reference/file-conventions/error.md`, without its `console.error` (oxlint bans `console`); `global-error.tsx` renders its own `<html>` and `<body>`.
-- `tsconfig.json`: add `"noUncheckedIndexedAccess": true` (an index read is `T | undefined`) and `"verbatimModuleSyntax": true` (type-only imports must say `import type`) next to `"strict": true`. `next build` keeps both (verified).
+- Add `src/app/error.tsx`, `src/app/global-error.tsx` and `src/app/not-found.tsx` (the production checklist recommends them). In Next.js 16.5 error boundaries receive `{ error, retry }` (`error: unknown`, narrowed via `src/lib/error.ts`; `retry()` re-fetches the segment; `reset` is the older, rarer option) — copy the shape from `node_modules/next/dist/docs/app/api-reference/file-conventions/error.md`, without its `console.error` (oxlint bans `console`); `global-error.tsx` renders its own `<html>` and `<body>`.
+- `tsconfig.json`: set `"allowJs": false` and add `"noUncheckedIndexedAccess": true`, `"noFallthroughCasesInSwitch": true`, `"noImplicitOverride": true`, `"noPropertyAccessFromIndexSignature": true`, `"exactOptionalPropertyTypes": true`, and `"verbatimModuleSyntax": true` next to `"strict": true`. `next build` keeps all of them (verified).
 - Turbopack is the default bundler for `next dev` and `next build`; SWC is built in. React Compiler stays off (`next.config.ts` has no `reactCompiler: true`).
 - Keep `AGENTS.md` and the generated `CLAUDE.md` (`@AGENTS.md`) — `next dev` re-writes that block. Project rules go below the import (`frontend/CLAUDE.md`).
 - In `frontend/pnpm-workspace.yaml`, delete `allowBuilds` entries for removed packages (e.g. `unrs-resolver`); keep `sharp: false`.
@@ -1888,6 +1889,7 @@ There is no CI workflow in this template.
 └── frontend/                   ← Next.js (App Router, src/, Tailwind, Turbopack)
     ├── CLAUDE.md, AGENTS.md    ← frontend rules + Next's agent rules
     ├── .oxlintrc.json, .oxfmtrc.json, tsconfig.json, vitest.config.mts, .nvmrc
+    ├── scripts/                ← check-no-suppressions.mts (bans inline disables, @ts-*, .js/.jsx in src/)
     └── src/                    ← app/ (layout, page + test, error, global-error, not-found, globals.css), lib/ (error.ts), test/ (setup.ts)
 ```
 
