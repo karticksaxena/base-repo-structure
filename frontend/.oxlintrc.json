@@ -10,6 +10,16 @@
   },
   "rules": {
     "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": true,
+        "ts-ignore": true,
+        "ts-nocheck": true
+      }
+    ],
+    "unicorn/no-abusive-eslint-disable": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error",
@@ -32,7 +42,19 @@
     "eslint/no-proto": "error",
     "eslint/no-caller": "error",
     "eslint/no-console": "error",
+    "eslint/no-fallthrough": "error",
+    "eslint/no-var": "error",
+    "eslint/eqeqeq": "error",
     "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/hooks": "error",
+    "react/exhaustive-effect-dependencies": "error",
+    "react/memo-dependencies": "error",
+    "react/capitalized-calls": "error",
+    "react/no-unstable-nested-components": "error",
+    "react/no-deriving-state-in-effects": "error",
+    "react/unsupported-syntax": "error",
+    "react/rule-suppression": "error",
     "import/no-unassigned-import": [
       "warn",
       {

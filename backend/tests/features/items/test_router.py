@@ -56,3 +56,26 @@ def test_a_test_provider_replaces_the_features_provider() -> None:
     with TestClient(create_app(SeededItems())) as client:
         page = Page[ItemResponse].model_validate_json(client.get("/items").content)
         assert [item.name for item in page.items] == ["Seeded"]
+
+
+@pytest.mark.unit
+def test_list_items_empty_returns_empty_page(client: TestClient) -> None:
+    page = Page[ItemResponse].model_validate_json(client.get("/items").content)
+    assert page.items == []
+    assert page.total == 0
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bad_name", ["", "   ", "x" * 101])
+def test_create_item_rejects_invalid_names(client: TestClient, bad_name: str) -> None:
+    assert client.post("/items", json={"name": bad_name}).status_code == 422
+
+
+@pytest.mark.unit
+def test_create_item_requires_json_content_type(client: TestClient) -> None:
+    response = client.post(
+        "/items",
+        content='{"name": "Pen"}',
+        headers={"Content-Type": "text/plain"},
+    )
+    assert response.status_code == 422
