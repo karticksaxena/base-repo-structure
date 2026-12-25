@@ -1,4 +1,4 @@
-"""Pylint plugin: the API rules of backend/CLAUDE.md (3, 5, 6, 9, 13), shown while you type.
+"""Pylint plugin: the API rules of backend/AGENTS.md (3, 5, 6, 9, 13), shown while you type.
 
 Reads the source, so it sees what is written: a route added any way but a decorator, or a prefix
 set in include_router(), would hide from it, and both are errors here. Loaded from pyproject.toml.

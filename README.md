@@ -66,8 +66,8 @@ In VS Code: **Tasks: Run Task → `check: all`** runs the lint, typecheck, forma
 
 1. Follow [`SETUP.md`](SETUP.md) once: newest compatible versions, extensions, editor check.
 2. Go through the [ask-first list](SETUP.md#application-specific-setup--ask-the-user-first) — server, health checks, error contract, database, Redis, auth, background jobs, events, gRPC, agent framework, frontend API types (Hey API), Docker, observability — and add only what the app needs. The database, Redis and cache patterns are written out and verified in `SETUP.md`.
-3. New feature: copy `features/items/` (layer rules included), rename its modules and classes, register its router in `main.py` and its provider in `app_module.py`, add `tests/features/<name>/` — steps in [`backend/CLAUDE.md`](backend/CLAUDE.md). Never edit one feature's `tach.domain.toml`.
-4. Choose libraries and optimizations from live research, not memory (`backend/CLAUDE.md` → Performance).
+3. New feature: copy `features/items/` (layer rules included), rename its modules and classes, register its router in `main.py` and its provider in `app_module.py`, add `tests/features/<name>/` — steps in [`backend/AGENTS.md`](backend/AGENTS.md). Never edit one feature's `tach.domain.toml`.
+4. Choose libraries and optimizations from live research, not memory (`backend/AGENTS.md` → Performance).
 
 No CI is set up: the pre-commit hook is the gate (`git commit --no-verify` skips it).
 
@@ -84,12 +84,11 @@ backend/tests/          # pylint_*.py (pylint plugins that enforce the rules) + 
 frontend/src/app/       # Next.js App Router
 ```
 
-The structure rules and what enforces each one are in [`backend/CLAUDE.md`](backend/CLAUDE.md#nestjs-style-structure-enforced--the-linters-fail-on-violations).
+The structure rules and what enforces each one are in [`backend/AGENTS.md`](backend/AGENTS.md#nestjs-style-structure-enforced--the-linters-fail-on-violations).
 
 ## Docs
 
 - [`SETUP.md`](SETUP.md) — tooling setup, verification and the ask-first list (read this first)
-- [`CLAUDE.md`](CLAUDE.md) — shared coding rules for AI agents, incl. the checks to run after every change
-- [`AGENTS.md`](AGENTS.md) — points agents that read `AGENTS.md` (Codex, Cursor, …) to `CLAUDE.md`
-- [`backend/CLAUDE.md`](backend/CLAUDE.md) — backend rules
-- [`frontend/CLAUDE.md`](frontend/CLAUDE.md) — frontend rules
+- [`AGENTS.md`](AGENTS.md) — shared coding rules for AI agents, incl. the checks to run after every change
+- [`backend/AGENTS.md`](backend/AGENTS.md) — backend rules
+- [`frontend/AGENTS.md`](frontend/AGENTS.md) — frontend rules
