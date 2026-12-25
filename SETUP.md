@@ -445,7 +445,7 @@ Notes (each verified by running the tool):
 - **import-linter** rejects a loop between features that runs through different files (`items/services/links.py` → `orders`, `orders/services/links.py` → `items/services/items.py`) — Nest rejects such module cycles at startup unless `forwardRef()` is used. Nothing else catches it (verified): tach's `forbid_circular_dependencies` checks the rules written in its config, not the imports, and passed with the loop in place; BasedPyright's `reportImportCycles` and pylint's `cyclic-import` only see files that import each other. The `acyclic_siblings` contract with `depth = 0` compares the features only and counts every import below them, so a loop through services, schemas, under `if TYPE_CHECKING:` or inside a function fails. Output names the two features, not the file: `It could be made acyclic by removing 1 dependency: - .orders -> .items (1 import)`. It caches in `backend/.import_linter_cache/` (git-ignored).
 - **`tests/pylint_construction.py`** — a pylint plugin, so the rules show live in the editor: a `*Service(...)` or `*Repository(...)` call in any `src.*` module except a feature's `dependencies.py` is `E9001 ItemRepository() built outside dependencies.py; take it as an __init__ parameter`. It follows inference, so an alias (`Repo = ItemRepository; Repo()`), `cls()` in a factory classmethod and a class in a dict are caught; `type(x)()` and `getattr(...)()` always are. `Depends(ClockService)` is `E9002`, and `Depends(anything else)` is `E9003`: only bare `Depends()` is allowed, including through `from fastapi import Depends as D`. It also has `E9004` (`Field()` without `description=`), `E9005` (`response_model=` repeating the return type), `E9006` (logic in a route: branch, loop, comparison, arithmetic, comprehension or over 3 statements) and `E9007` (`%` placeholders with loguru). It matches the module name, so tests may build services with fakes. `init-hook` puts `tests/` on `sys.path`, which is relative to the working directory: pylint must run from `backend/` (the CLI checks and `pylint.cwd` do); from elsewhere the plugins fail to load (`E0013 … impossible to load`). A service or repository class handed to any call (`partial(ItemRepository)()`, `make(ItemRepository)`, `map(...)`) is `E9008`, `ItemRepository.__new__(...)` is `E9001`, and Ruff `TID251` bans `functools.partial`. `E9009` limits a route to one service call and nothing else: a second service call or a function call like `max(a, b)` fails (all verified with deliberate breaks).
 - **`tests/pylint_api.py`** — the API rules, read from the source: `E9010` path (plural nouns and ids, no verbs; `SINGULAR_ALLOWED` lists exceptions), `E9011` return type (a `BaseSchema`, `Page[T]`, `None` or a `Response` subclass), `E9012` / `E9013` route names (`<verb>_<noun>`, unique), `E9014` status (POST 201, DELETE 204), `E9015` parameters (query only on GET, no body on GET or DELETE, no secrets in URLs, no acting user from a header), `E9016` paging, `E9017` `route_class`, `E9018` routes only through a decorator, `E9019` no `prefix=` in `include_router()`, `E9020` / `E9021` schema fields and `extra`, `E9022` secret settings as `SecretStr`, `E9023` test marks. `E9018` and `E9019` exist because the plugin reads source: a route added any other way, or a prefix set elsewhere, would hide from it. It works out where FastAPI reads each parameter from (`parameter_source`: follows `Limit`-style aliases and expands `Depends()` groups); re-check it after a FastAPI upgrade that changes those rules. `E9013` needs a full run: the editor lints one file at a time.
-- These rules were verified with 75 rule breaks (fresh copy per case) and 9 patterns that must stay allowed: every layer direction, feature loops, layout, every bypass, construction forms, every API rule, and hard cases such as `Limit` on a POST, `Annotated[str, Body()]` on a GET, a secret inside a `Depends()` group, a return type alias to `dict`, `add_api_route`, a verb in an `include_router` prefix, a path from a constant and `include_in_schema=False`. Known misses, each verified by a probe, are listed in `backend/CLAUDE.md` → When a check fails.
+- These rules were verified with 75 rule breaks (fresh copy per case) and 9 patterns that must stay allowed: every layer direction, feature loops, layout, every bypass, construction forms, every API rule, and hard cases such as `Limit` on a POST, `Annotated[str, Body()]` on a GET, a secret inside a `Depends()` group, a return type alias to `dict`, `add_api_route`, a verb in an `include_router` prefix, a path from a constant and `include_in_schema=False`. Known misses, each verified by a probe, are listed in `backend/AGENTS.md` → When a check fails.
 - **pytest 9** reads the native `[tool.pytest]` table (header shows `configfile: pyproject.toml`, `asyncio: mode=Mode.AUTO`).
 
 ### 4. Structure (NestJS-style feature modules)
@@ -507,7 +507,7 @@ Shared by 2+ features → `common/` (any feature may import it; it never imports
 
 Responses: routes declare a Pydantic return type and no `response_class`, so FastAPI serializes with Pydantic in Rust (measured in-process on 20 items: about 1.5x faster than `JSONResponse`, 5x faster than declaring nothing, and the same speed as `response_model=`; `ORJSONResponse`/`UJSONResponse` are deprecated) — verified: both routes take that path. FastAPI rejects a JSON body without `Content-Type: application/json` (`strict_content_type`, on by default). Pydantic v1-style code fails the checks: `.dict()`, `.parse_obj()`, `ORJSONResponse` are BasedPyright `reportDeprecated` warnings (fail with `failOnWarnings`), `class Config` fails pytest (`filterwarnings = ["error"]`) — verified.
 
-Rules the tools enforce (details: `backend/CLAUDE.md` → NestJS-style structure):
+Rules the tools enforce (details: `backend/AGENTS.md` → NestJS-style structure):
 
 - Every feature has `__init__.py`, `routers/`, `services/`, `repositories/`, `schemas/`, `constants/`, `utils/` (each a package with `__init__.py`), `dependencies.py`, `tach.domain.toml` (identical to `items`') and `tests/features/<name>/test_*.py` — and nothing else; `src/` holds only the layout; no bypass comments — pylint plugin `tests/pylint_structure.py`
 - Imports go routers → services → repositories only; another feature is reachable only through its `services` (and `schemas` for DTO types), and only `*Service` classes leave `services/`; `constants/` and `utils/` are visible only inside the feature; files in the same layer folder may import each other; FastAPI/Starlette only in routers, `dependencies.py`, `main.py`, `app_module.py`, `core/` and `common/` — never in services, repositories, schemas, `constants/` or `utils/` (`tach check-external`) — tach
@@ -1140,7 +1140,7 @@ echo 'lts/*' > .nvmrc
 - Add `src/app/error.tsx`, `src/app/global-error.tsx` and `src/app/not-found.tsx` (the production checklist recommends them). In Next.js 16.5 error boundaries receive `{ error, retry }` (`error: unknown`, narrowed via `src/lib/error.ts`; `retry()` re-fetches the segment; `reset` is the older, rarer option) — copy the shape from `node_modules/next/dist/docs/app/api-reference/file-conventions/error.md`, without its `console.error` (oxlint bans `console`); `global-error.tsx` renders its own `<html>` and `<body>`.
 - `tsconfig.json`: set `"allowJs": false` and add `"noUncheckedIndexedAccess": true`, `"noFallthroughCasesInSwitch": true`, `"noImplicitOverride": true`, `"noPropertyAccessFromIndexSignature": true`, `"exactOptionalPropertyTypes": true`, and `"verbatimModuleSyntax": true` next to `"strict": true`. `next build` keeps all of them (verified).
 - Turbopack is the default bundler for `next dev` and `next build`; SWC is built in. React Compiler stays off (`next.config.ts` has no `reactCompiler: true`).
-- Keep `AGENTS.md` and the generated `CLAUDE.md` (`@AGENTS.md`) — `next dev` re-writes that block. Project rules go below the import (`frontend/CLAUDE.md`).
+- Keep the `next dev` block in `frontend/AGENTS.md` — `next dev` re-writes it. Project rules go below that block in `frontend/AGENTS.md`.
 - In `frontend/pnpm-workspace.yaml`, delete `allowBuilds` entries for removed packages (e.g. `unrs-resolver`); keep `sharp: false`.
 - `@types/node` follows the Node **LTS** major (`.nvmrc` = `lts/*`), not the newest Node.
 
@@ -1331,13 +1331,13 @@ Scripts (`frontend/package.json`):
 | Hooks such as `useState` only in Client Components; `'use client'` used correctly (`You're importing a module that depends on useState into a React Server Component module`) | Next.js itself                    | `next build`; live in the editor through the Next.js TypeScript plugin (needs **Use Workspace Version**): `ts(71001) "useState" is not allowed in Server Components.` (verified) |
 | Internal links via `next/link`, images via `next/image`, no `<head>` misuse                                                                                                   | oxlint `nextjs` plugin            | live (oxc) + `pnpm run lint`                                                                                                                                                     |
 | No import cycles                                                                                                                                                              | oxlint `import/no-cycle`          | live (oxc) + `pnpm run lint`                                                                                                                                                     |
-| Fetch on the server, no secrets in `NEXT_PUBLIC_*`, feature folders don't import each other                                                                                   | convention (`frontend/CLAUDE.md`) | review — no tool checks these                                                                                                                                                    |
+| Fetch on the server, no secrets in `NEXT_PUBLIC_*`, feature folders don't import each other                                                                                   | convention (`frontend/AGENTS.md`) | review — no tool checks these                                                                                                                                                    |
 
-A Route Handler (`src/app/api/**/route.ts`) is optional in the App Router: Server Components and Server Actions can call the backend directly, and that is the preferred path (`frontend/CLAUDE.md` rule 2). Use a Route Handler only for something the browser itself must call (webhooks, a CopilotKit runtime, a public endpoint).
+A Route Handler (`src/app/api/**/route.ts`) is optional in the App Router: Server Components and Server Actions can call the backend directly, and that is the preferred path (`frontend/AGENTS.md` rule 2). Use a Route Handler only for something the browser itself must call (webhooks, a CopilotKit runtime, a public endpoint).
 
 ### Frontend libraries by use case
 
-Add only when a feature needs them (rules in `frontend/CLAUDE.md`):
+Add only when a feature needs them (rules in `frontend/AGENTS.md`):
 
 | Need                                  | Library                                            | Setup                                                                                                                                                            |
 | ------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1359,8 +1359,8 @@ A skill is a set of instructions a coding agent loads when the task matches. Ask
 - **Keep skills out of the linters first** — add `".claude/"` and `".agents/"` to `ignorePatterns` in `.oxlintrc.json` and `.oxfmtrc.json`. The `shadcn` skill ships `.tsx` and `.mjs` files that fail `pnpm run lint` and `pnpm run format:check`, so without this the pre-commit hook blocks every commit (verified). Same reason as the generated Hey API folder.
 - **Where they go** — install from `frontend/` and commit `frontend/.claude/skills/`. Claude Code loads them at startup in a session started in `frontend/`, and from a session started at the repo root once the agent reads or edits a file in `frontend/`. `--copy` is there so the files live in `.claude/skills/`, not behind symlinks.
 - **`next-dev-loop` needs more** — Next.js 16.3+ with Turbopack (the default here) and `agent-browser` 0.31.1 or newer on `PATH`: `pnpm add -g agent-browser@latest`. It stops and asks for an upgrade if either is missing.
-- **`CLAUDE.md` wins over a skill** — skills are written for every project. Their examples use `npx` and `npm`; this repo uses `pnpm dlx` and `pnpm`. Where a skill's advice differs from `frontend/CLAUDE.md`, follow `frontend/CLAUDE.md`.
-- **Left out on purpose** — `react-best-practices` (pushes client-side fetching with SWR against "fetch on the server", and inline scripts through `dangerouslySetInnerHTML`, which oxlint bans). Next.js's cache and prefetching skills (need real routes and pull in Playwright; add them when adopting Cache Components). The FastAPI skill (its `Depends`, plain `BaseModel`, `fastapi dev` and SQLModel advice contradicts `backend/CLAUDE.md`).
+- **`AGENTS.md` wins over a skill** — skills are written for every project. Their examples use `npx` and `npm`; this repo uses `pnpm dlx` and `pnpm`. Where a skill's advice differs from `frontend/AGENTS.md`, follow `frontend/AGENTS.md`.
+- **Left out on purpose** — `react-best-practices` (pushes client-side fetching with SWR against "fetch on the server", and inline scripts through `dangerouslySetInnerHTML`, which oxlint bans). Next.js's cache and prefetching skills (need real routes and pull in Playwright; add them when adopting Cache Components). The FastAPI skill (its `Depends`, plain `BaseModel`, `fastapi dev` and SQLModel advice contradicts `backend/AGENTS.md`).
 - **Verified:** each skill's files from its official repo in `frontend/.claude/skills/` fail lint and format without the ignores and pass every frontend check with them, while a real problem in `src/` still fails; `/_next/mcp` and `next analyze` capture and export ran on Next.js 16.4. **Not verified:** the `skills` CLI itself, because its download was blocked where this was tested. Its flags come from its docs and it needs Node.js 22.20+. After installing, check `git status` for anything else it wrote and run every check.
 - **Open item — ask the user first** — the next time anyone works on code in this repo, before the first edit, ask whether to run one real install now (`pnpm dlx skills add shadcn/ui --skill shadcn -a claude-code --copy -y` from `frontend/`; it needs the user's approval because it runs downloaded code). If yes: run it in a scratch copy of `frontend/`, check `git status` for anything else it wrote, run every frontend check, then change **Not verified** above to **Verified** with the date and the `skills` version, and delete this bullet. If no, ask again next time.
 
@@ -1422,7 +1422,7 @@ export default defineConfig({
 ```ts
 import type { CreateClientConfig } from './api/client.gen';
 
-// Server-side calls go straight to the backend (frontend/CLAUDE.md rule 2).
+// Server-side calls go straight to the backend (frontend/AGENTS.md rule 2).
 export const createClientConfig: CreateClientConfig = (config) => ({
   ...config,
   baseUrl: process.env.BACKEND_URL ?? 'http://localhost:8000',
@@ -1466,7 +1466,7 @@ export default async function ItemsPage(): Promise<React.JSX.Element> {
 }
 ```
 
-Verified on the copy: `lint`, `typecheck`, `format:check`, `test` and `build` pass, as do all nine backend checks and the new test. Against a running backend the SDK created and listed items; a response that broke the schema threw a `ZodError`; `limit=0` failed with a `ZodError` before any request was sent (the backend's `Limit` 1–100 reaches the client); and `next start` served `/items` with an item created after the server started. Tests in the template still never call the real backend (`frontend/CLAUDE.md`) — mock the SDK or pass `fetch` (`listItems({ fetch: fakeFetch })`).
+Verified on the copy: `lint`, `typecheck`, `format:check`, `test` and `build` pass, as do all nine backend checks and the new test. Against a running backend the SDK created and listed items; a response that broke the schema threw a `ZodError`; `limit=0` failed with a `ZodError` before any request was sent (the backend's `Limit` 1–100 reaches the client); and `next start` served `/items` with an item created after the server started. Tests in the template still never call the real backend (`frontend/AGENTS.md`) — mock the SDK or pass `fetch` (`listItems({ fetch: fakeFetch })`).
 
 ### Verify CLI (frontend)
 
@@ -1873,21 +1873,20 @@ There is no CI workflow in this template.
 <project>/
 ├── SETUP.md                    ← this file
 ├── README.md
-├── CLAUDE.md                   ← shared coding rules for AI agents
-├── AGENTS.md                   ← points other agents (Codex, Cursor, …) to CLAUDE.md
+├── AGENTS.md                   ← shared coding rules for AI agents
 ├── .gitignore                  ← one file for backend + frontend
 ├── .oxfmtrc.json               ← format style for root files (docs, .vscode/*.json) — frontend's style without sortImports
 ├── .vscode/                    ← extensions, settings (wiring + format on save), tasks
 ├── .githooks/pre-commit        ← runs the fast checks before each commit
 ├── backend/
-│   ├── CLAUDE.md               ← backend rules
+│   ├── AGENTS.md               ← backend rules
 │   ├── pyproject.toml          ← backend rules (Ruff, BasedPyright, flake8, pylint, import-linter, pytest)
 │   ├── tach.toml               ← app-level layer rules (features: src/app/features/*/tach.domain.toml)
 │   ├── .python-version, uv.lock, .env.example
 │   ├── src/app/                ← main.py, app_module.py, core/, common/, features/<name>/
 │   └── tests/                  ← pylint_*.py (pylint plugins) + features/ mirror (behaviour tests)
 └── frontend/                   ← Next.js (App Router, src/, Tailwind, Turbopack)
-    ├── CLAUDE.md, AGENTS.md    ← frontend rules + Next's agent rules
+    ├── AGENTS.md               ← Next's agent rules + frontend rules
     ├── .oxlintrc.json, .oxfmtrc.json, tsconfig.json, vitest.config.mts, .nvmrc
     ├── scripts/                ← check-no-suppressions.mts (bans inline disables, @ts-*, .js/.jsx in src/)
     └── src/                    ← app/ (layout, page + test, error, global-error, not-found, globals.css), lib/ (error.ts), test/ (setup.ts)

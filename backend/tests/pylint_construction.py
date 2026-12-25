@@ -4,7 +4,7 @@ Only a feature's dependencies.py builds services and repositories: dishka create
 feature's Provider (Nest module providers) and hands them to whoever asks in `__init__`. A
 `*Service(...)` or `*Repository(...)` call anywhere else in src/ skips the container: its scope is
 ignored and tests can't swap in a fake. So does FastAPI's `Depends(SomeService)`, which builds the
-class itself. Tests may build them directly. The rest are rules 3, 5, 6, 7 of backend/CLAUDE.md.
+class itself. Tests may build them directly. The rest are rules 3, 5, 6, 7 of backend/AGENTS.md.
 Loaded from pyproject.toml ([tool.pylint.main]).
 """
 
