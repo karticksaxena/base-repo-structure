@@ -667,7 +667,7 @@ Installed by default: `fastapi`, `granian`, `pydantic-settings` (config), `dishk
 | Database ORM (PostgreSQL) | **SQLAlchemy** (async) + asyncpg | `uv add "sqlalchemy[asyncio]" asyncpg`                       |
 | Migrations                | **Alembic**                      | `uv add alembic` → `uv run alembic init -t async migrations` |
 | Cache, locks, rate limits | **redis** (`redis.asyncio`)      | `uv add redis`                                               |
-| Outgoing HTTP calls       | **httpx2**                       | `uv add httpx2` (already a dev dependency for tests)         |
+| Outgoing HTTP calls       | **httpx2**                       | `uv add httpx2` (already a dev dependency for tests; use `'httpx2[http2]'` if enabling `http2=True`) |
 
 **Database pattern** (verified end to end on Python 3.15 with SQLAlchemy 2.1, dishka, redis-py 8, SQLite and fakeredis: Ruff, BasedPyright `recommended`, tach, flake8 and the pylint plugins all pass; a successful request commits, a request that raises after an insert rolls back; every row gets a time-ordered UUIDv7 `id` and UTC `created_at`/`updated_at`, `updated_at` moves on update, and a soft-deleted row is hidden from `get_by_id`, `paginate` and `count`). This is the NestJS-style repository layer your team used: one shared base in `common/`, thin feature repositories on top — the same shape Polar uses in production (`server/polar/kit/repository/base.py`).
 
